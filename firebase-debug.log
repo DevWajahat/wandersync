@@ -1,0 +1,137 @@
+[debug] [2026-08-25T13:34:22.483Z] ----------------------------------------------------------------------
+[debug] [2026-08-25T13:34:22.485Z] Command:       /home/techncial-secret/.nvm/versions/node/v24.11.1/bin/node /home/techncial-secret/.nvm/versions/node/v24.11.1/bin/firebase init
+[debug] [2026-08-25T13:34:22.485Z] CLI Version:   15.14.0
+[debug] [2026-08-25T13:34:22.486Z] Platform:      linux
+[debug] [2026-08-25T13:34:22.486Z] Node Version:  v24.11.1
+[debug] [2026-08-25T13:34:22.486Z] Time:          Tue Aug 25 2026 18:34:22 GMT+0500 (Pakistan Standard Time)
+[debug] [2026-08-25T13:34:22.486Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-08-25T13:34:22.490Z] >>> [apiv2][query] GET https://firebase-public.firebaseio.com/cli.json [none]
+[info] 
+     ######## #### ########  ######## ########     ###     ######  ########
+     ##        ##  ##     ## ##       ##     ##  ##   ##  ##       ##
+     ######    ##  ########  ######   ########  #########  ######  ######
+     ##        ##  ##    ##  ##       ##     ## ##     ##       ## ##
+     ##       #### ##     ## ######## ########  ##     ##  ######  ########
+
+You're about to initialize a Firebase project in this directory:
+
+  /home/techncial-secret/projects/techwiz/wandersync
+
+[debug] [2026-08-25T13:34:28.113Z] <<< [apiv2][status] GET https://firebase-public.firebaseio.com/cli.json 200
+[debug] [2026-08-25T13:34:28.113Z] <<< [apiv2][body] GET https://firebase-public.firebaseio.com/cli.json {"cloudBuildErrorAfter":1594252800000,"cloudBuildWarnAfter":1590019200000,"defaultNode10After":1594252800000,"minVersion":"3.0.5","node8DeploysDisabledAfter":1613390400000,"node8RuntimeDisabledAfter":1615809600000,"node8WarnAfter":1600128000000}
+[debug] [2026-08-25T13:35:08.776Z] ----------------------------------------------------------------------
+[debug] [2026-08-25T13:35:08.778Z] Command:       /home/techncial-secret/.nvm/versions/node/v24.11.1/bin/node /home/techncial-secret/.nvm/versions/node/v24.11.1/bin/firebase init
+[debug] [2026-08-25T13:35:08.778Z] CLI Version:   15.14.0
+[debug] [2026-08-25T13:35:08.778Z] Platform:      linux
+[debug] [2026-08-25T13:35:08.778Z] Node Version:  v24.11.1
+[debug] [2026-08-25T13:35:08.778Z] Time:          Tue Aug 25 2026 18:35:08 GMT+0500 (Pakistan Standard Time)
+[debug] [2026-08-25T13:35:08.779Z] ----------------------------------------------------------------------
+[debug] 
+[info] 
+     ######## #### ########  ######## ########     ###     ######  ########
+     ##        ##  ##     ## ##       ##     ##  ##   ##  ##       ##
+     ######    ##  ########  ######   ########  #########  ######  ######
+     ##        ##  ##    ##  ##       ##     ## ##     ##       ## ##
+     ##       #### ##     ## ######## ########  ##     ##  ######  ########
+
+You're about to initialize a Firebase project in this directory:
+
+  /home/techncial-secret/projects/techwiz/wandersync
+
+[info] 
+=== Project Setup
+[info] 
+[info] First, let's associate this project directory with a Firebase project.
+[info] You can create multiple project aliases by running firebase use --add, 
+[info] 
+[debug] [2026-08-25T13:35:58.329Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-08-25T13:35:58.330Z] > authorizing via signed-in user (wajahatdeveloper0@gmail.com)
+[debug] [2026-08-25T13:35:58.331Z] Checked if tokens are valid: false, expires at: 1776205868851
+[debug] [2026-08-25T13:35:58.332Z] Checked if tokens are valid: false, expires at: 1776205868851
+[debug] [2026-08-25T13:35:58.333Z] > refreshing access token with scopes: []
+[debug] [2026-08-25T13:35:58.339Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-08-25T13:35:58.340Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-08-25T13:35:58.733Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-08-25T13:35:58.733Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-08-25T13:35:58.748Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects pageSize=100
+[debug] [2026-08-25T13:35:59.543Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects 200
+[debug] [2026-08-25T13:35:59.543Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects [omitted]
+[info] 
+=== Dataconnect Setup
+[info] i  dataconnect: ensuring required API firebasedataconnect.googleapis.com is enabled... 
+[debug] [2026-08-25T13:36:03.802Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:03.802Z] Checked if tokens are valid: true, expires at: 1787668557734
+[info] i  dataconnect: ensuring required API sqladmin.googleapis.com is enabled... 
+[debug] [2026-08-25T13:36:03.804Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:03.805Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:03.805Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com [none]
+[debug] [2026-08-25T13:36:03.805Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com  x-goog-user-project=wandersync-cf60e
+[debug] [2026-08-25T13:36:03.808Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com [none]
+[debug] [2026-08-25T13:36:03.808Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com  x-goog-user-project=wandersync-cf60e
+[debug] [2026-08-25T13:36:06.377Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com 200
+[debug] [2026-08-25T13:36:06.377Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com [omitted]
+[warn] ⚠  dataconnect: missing required API firebasedataconnect.googleapis.com. Enabling now... 
+[debug] [2026-08-25T13:36:06.378Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:06.378Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:06.378Z] >>> [apiv2][query] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com:enable [none]
+[debug] [2026-08-25T13:36:06.378Z] >>> [apiv2][(partial)header] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com:enable  x-goog-user-project=wandersync-cf60e
+[debug] [2026-08-25T13:36:06.550Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com 200
+[debug] [2026-08-25T13:36:06.550Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com [omitted]
+[warn] ⚠  dataconnect: missing required API sqladmin.googleapis.com. Enabling now... 
+[debug] [2026-08-25T13:36:06.550Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:06.550Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:06.550Z] >>> [apiv2][query] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com:enable [none]
+[debug] [2026-08-25T13:36:06.550Z] >>> [apiv2][(partial)header] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com:enable  x-goog-user-project=wandersync-cf60e
+[debug] [2026-08-25T13:36:08.348Z] <<< [apiv2][status] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com:enable 200
+[debug] [2026-08-25T13:36:08.348Z] <<< [apiv2][body] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/firebasedataconnect.googleapis.com:enable [omitted]
+[debug] [2026-08-25T13:36:08.428Z] <<< [apiv2][status] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com:enable 200
+[debug] [2026-08-25T13:36:08.428Z] <<< [apiv2][body] POST https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/sqladmin.googleapis.com:enable [omitted]
+[debug] [2026-08-25T13:36:18.438Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:18.438Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:36:18.438Z] >>> [apiv2][query] GET https://firebasedataconnect.googleapis.com/v1/projects/wandersync-cf60e/locations/-/services [none]
+[debug] [2026-08-25T13:36:20.331Z] <<< [apiv2][status] GET https://firebasedataconnect.googleapis.com/v1/projects/wandersync-cf60e/locations/-/services 200
+[debug] [2026-08-25T13:36:20.331Z] <<< [apiv2][body] GET https://firebasedataconnect.googleapis.com/v1/projects/wandersync-cf60e/locations/-/services {}
+[info] i  Learn more about Gemini in Firebase and how it uses your data: https://firebase.google.com/docs/gemini-in-firebase#how-gemini-in-firebase-uses-your-data 
+[info] i  : ensuring required API cloudaicompanion.googleapis.com is enabled... 
+[debug] [2026-08-25T13:37:25.036Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:37:25.036Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:37:25.036Z] >>> [apiv2][query] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/cloudaicompanion.googleapis.com [none]
+[debug] [2026-08-25T13:37:25.036Z] >>> [apiv2][(partial)header] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/cloudaicompanion.googleapis.com  x-goog-user-project=wandersync-cf60e
+[debug] [2026-08-25T13:37:26.571Z] <<< [apiv2][status] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/cloudaicompanion.googleapis.com 200
+[debug] [2026-08-25T13:37:26.571Z] <<< [apiv2][body] GET https://serviceusage.googleapis.com/v1/projects/wandersync-cf60e/services/cloudaicompanion.googleapis.com [omitted]
+[info] ✔  : required API cloudaicompanion.googleapis.com is enabled 
+[debug] [2026-08-25T13:46:44.210Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:44.211Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:44.213Z] >>> [apiv2][query] GET https://cloudbilling.googleapis.com/v1/projects/wandersync-cf60e/billingInfo [none]
+[debug] [2026-08-25T13:46:44.892Z] <<< [apiv2][status] GET https://cloudbilling.googleapis.com/v1/projects/wandersync-cf60e/billingInfo 200
+[debug] [2026-08-25T13:46:44.892Z] <<< [apiv2][body] GET https://cloudbilling.googleapis.com/v1/projects/wandersync-cf60e/billingInfo {"name":"projects/wandersync-cf60e/billingInfo","projectId":"wandersync-cf60e","billingAccountName":"","billingEnabled":false}
+[debug] [2026-08-25T13:46:44.893Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:44.893Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:44.893Z] >>> [apiv2][query] GET https://monitoring.googleapis.com/v3/projects/wandersync-cf60e/timeSeries/ filter=metric.type%3D%22serviceruntime.googleapis.com%2Fquota%2Fallocation%2Fusage%22+AND+metric.label.quota_metric+%3D+%22sqladmin.googleapis.com%2Ffdc_lifetime_free_trial_per_project%22&interval.endTime=2026-08-25T13%3A46%3A44.892Z&interval.startTime=2026-08-18T13%3A46%3A44.892Z
+[debug] [2026-08-25T13:46:46.532Z] <<< [apiv2][status] GET https://monitoring.googleapis.com/v3/projects/wandersync-cf60e/timeSeries/ 200
+[debug] [2026-08-25T13:46:46.532Z] <<< [apiv2][body] GET https://monitoring.googleapis.com/v3/projects/wandersync-cf60e/timeSeries/ {"unit":"1"}
+[info] ✔  dataconnect: CloudSQL no cost trial available! 
+[debug] [2026-08-25T13:46:46.533Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:46.533Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:46.533Z] >>> [apiv2][query] GET https://sqladmin.googleapis.com/v1/projects/wandersync-cf60e/instances [none]
+[debug] [2026-08-25T13:46:47.945Z] <<< [apiv2][status] GET https://sqladmin.googleapis.com/v1/projects/wandersync-cf60e/instances 200
+[debug] [2026-08-25T13:46:47.945Z] <<< [apiv2][body] GET https://sqladmin.googleapis.com/v1/projects/wandersync-cf60e/instances {}
+[debug] [2026-08-25T13:46:47.946Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:47.946Z] Checked if tokens are valid: true, expires at: 1787668557734
+[debug] [2026-08-25T13:46:47.946Z] >>> [apiv2][query] GET https://firebasedataconnect.googleapis.com/v1/projects/wandersync-cf60e/locations [none]
+[debug] [2026-08-25T13:46:49.528Z] <<< [apiv2][status] GET https://firebasedataconnect.googleapis.com/v1/projects/wandersync-cf60e/locations 200
+[debug] [2026-08-25T13:46:49.528Z] <<< [apiv2][body] GET https://firebasedataconnect.googleapis.com/v1/projects/wandersync-cf60e/locations {"locations":[{"name":"projects/wandersync-cf60e/locations/asia-east1","locationId":"asia-east1","displayName":"Taiwan"},{"name":"projects/wandersync-cf60e/locations/asia-east2","locationId":"asia-east2","displayName":"Hong Kong"},{"name":"projects/wandersync-cf60e/locations/asia-northeast1","locationId":"asia-northeast1","displayName":"Tokyo"},{"name":"projects/wandersync-cf60e/locations/asia-northeast2","locationId":"asia-northeast2","displayName":"Osaka"},{"name":"projects/wandersync-cf60e/locations/asia-northeast3","locationId":"asia-northeast3","displayName":"Seoul"},{"name":"projects/wandersync-cf60e/locations/asia-south1","locationId":"asia-south1","displayName":"Mumbai"},{"name":"projects/wandersync-cf60e/locations/asia-southeast1","locationId":"asia-southeast1","displayName":"Singapore"},{"name":"projects/wandersync-cf60e/locations/asia-southeast2","locationId":"asia-southeast2","displayName":"Jakarta"},{"name":"projects/wandersync-cf60e/locations/australia-southeast1","locationId":"australia-southeast1","displayName":"Sydney"},{"name":"projects/wandersync-cf60e/locations/australia-southeast2","locationId":"australia-southeast2","displayName":"Melbourne"},{"name":"projects/wandersync-cf60e/locations/europe-central2","locationId":"europe-central2","displayName":"Warsaw"},{"name":"projects/wandersync-cf60e/locations/europe-north1","locationId":"europe-north1","displayName":"Finland"},{"name":"projects/wandersync-cf60e/locations/europe-southwest1","locationId":"europe-southwest1","displayName":"Madrid"},{"name":"projects/wandersync-cf60e/locations/europe-west1","locationId":"europe-west1","displayName":"Belgium"},{"name":"projects/wandersync-cf60e/locations/europe-west2","locationId":"europe-west2","displayName":"London"},{"name":"projects/wandersync-cf60e/locations/europe-west3","locationId":"europe-west3","displayName":"Frankfurt"},{"name":"projects/wandersync-cf60e/locations/europe-west4","locationId":"europe-west4","displayName":"Netherlands"},{"name":"projects/wandersync-cf60e/locations/europe-west6","locationId":"europe-west6","displayName":"Zurich"},{"name":"projects/wandersync-cf60e/locations/europe-west8","locationId":"europe-west8","displayName":"Milan"},{"name":"projects/wandersync-cf60e/locations/europe-west9","locationId":"europe-west9","displayName":"Paris"},{"name":"projects/wandersync-cf60e/locations/me-west1","locationId":"me-west1","displayName":"Tel Aviv"},{"name":"projects/wandersync-cf60e/locations/northamerica-northeast1","locationId":"northamerica-northeast1","displayName":"Montréal"},{"name":"projects/wandersync-cf60e/locations/northamerica-northeast2","locationId":"northamerica-northeast2","displayName":"Toronto"},{"name":"projects/wandersync-cf60e/locations/southamerica-east1","locationId":"southamerica-east1","displayName":"São Paulo"},{"name":"projects/wandersync-cf60e/locations/southamerica-west1","locationId":"southamerica-west1","displayName":"Santiago"},{"name":"projects/wandersync-cf60e/locations/us-central1","locationId":"us-central1","displayName":"Iowa"},{"name":"projects/wandersync-cf60e/locations/us-east1","locationId":"us-east1","displayName":"South Carolina"},{"name":"projects/wandersync-cf60e/locations/us-east4","locationId":"us-east4","displayName":"Northern Virginia"},{"name":"projects/wandersync-cf60e/locations/us-south1","locationId":"us-south1","displayName":"Dallas"},{"name":"projects/wandersync-cf60e/locations/us-west1","locationId":"us-west1","displayName":"Oregon"},{"name":"projects/wandersync-cf60e/locations/us-west2","locationId":"us-west2","displayName":"Los Angeles"},{"name":"projects/wandersync-cf60e/locations/us-west3","locationId":"us-west3","displayName":"Salt Lake City"},{"name":"projects/wandersync-cf60e/locations/us-west4","locationId":"us-west4","displayName":"Las Vegas"}]}
+[debug] [2026-08-25T13:47:02.028Z] ExitPromptError: User force closed the prompt with SIGINT
+    at Interface.sigint (/home/techncial-secret/.nvm/versions/node/v24.11.1/lib/node_modules/firebase-tools/node_modules/@inquirer/core/dist/commonjs/lib/create-prompt.js:101:37)
+    at Interface.emit (node:events:508:28)
+    at [_ttyWrite] [as _ttyWrite] (node:internal/readline/interface:1317:18)
+    at ReadStream.onkeypress (node:internal/readline/interface:284:20)
+    at ReadStream.emit (node:events:520:35)
+    at emitKeys (node:internal/readline/utils:371:14)
+    at emitKeys.next (<anonymous>)
+    at ReadStream.onData (node:internal/readline/emitKeypressEvents:64:36)
+    at ReadStream.emit (node:events:508:28)
+    at addChunk (node:internal/streams/readable:559:12)
+[error] 
+[error] Error: An unexpected error has occurred.
