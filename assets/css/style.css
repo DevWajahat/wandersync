@@ -1,0 +1,367 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&family=Montserrat:wght@400;500;600;700;800&display=swap');
+
+* {
+  font-family: 'Montserrat', sans-serif !important;
+}
+
+/* 1. RESTORE HEADER FOR SIDEBAR TOGGLE */
+/* Keep the header visible so the sidebar arrow works, but make it transparent */
+header[data-testid='stHeader'] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Only hide the top-right deployment menus and footer */
+[data-testid='stToolbar'],
+footer,
+#MainMenu {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+/* 2. DASHBOARD GLASSMORPHISM SIDEBAR */
+section[data-testid='stSidebar'] {
+  background: rgba(255, 255, 255, 0.5) !important;
+  backdrop-filter: blur(25px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(25px) saturate(200%) !important;
+  border-right: 1px solid rgba(11, 21, 40, 0.08) !important;
+}
+
+/* 3. KILL THE GREY BOTTOM BLOCK */
+div[data-testid='stBottomBlockContainer'] {
+  background: transparent !important;
+}
+
+div[data-testid='stChatInput'] {
+  background: transparent !important;
+  padding-bottom: 2rem !important;
+}
+
+/* 4. GEMINI-STYLE GLASSMORPHISM CHAT INPUT */
+div[data-testid='stChatInput'] textarea {
+  background: rgba(255, 255, 255, 0.7) !important;
+  backdrop-filter: blur(15px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(15px) saturate(150%) !important;
+  border-radius: 30px !important;
+  border: 1px solid rgba(11, 21, 40, 0.1) !important;
+  padding: 16px 150px 16px 24px !important;
+  /* Massive right padding to make room for the model pill */
+  font-size: 1rem !important;
+  color: #111111 !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
+  transition: all 0.2s ease;
+}
+
+div[data-testid='stChatInput'] textarea:focus {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-color: rgba(11, 21, 40, 0.2) !important;
+  box-shadow: 0 10px 30px rgba(11, 21, 40, 0.1) !important;
+}
+
+/* 5. THE FLOATING MODEL PILL (Forced inside the input bar) */
+div[data-testid='stSelectbox'] {
+  position: fixed !important;
+  bottom: 50px !important;
+  right: calc(50vw - 320px) !important;
+  /* Anchors it inside a standard 700px Streamlit container */
+  width: 140px !important;
+  z-index: 999999 !important;
+}
+
+div[data-testid='stSelectbox'] > div[data-baseweb='select'] > div {
+  background-color: rgba(245, 245, 245, 0.9) !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(0, 0, 0, 0.05) !important;
+  min-height: 35px !important;
+  padding: 0 5px !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05) !important;
+  cursor: pointer !important;
+}
+
+div[data-testid='stSelectbox'] * {
+  font-size: 0.75rem !important;
+  font-weight: 700 !important;
+  color: #333333 !important;
+}
+
+div[data-testid='stSelectbox'] label {
+  display: none !important;
+}
+
+/* 6. RESPONSIVE MOBILE ADJUSTMENTS */
+@media (max-width: 800px) {
+  div[data-testid='stSelectbox'] {
+    right: 40px !important;
+    /* Pins it next to send button on smaller screens */
+  }
+}
+
+/* --- AUTH PAGE STYLES (Kept Intact) --- */
+.nav-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 70px;
+  background: rgba(255, 255, 255, 0.75) !important;
+  backdrop-filter: blur(25px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(25px) saturate(200%) !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05) !important;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 5rem;
+  z-index: 999;
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.03) !important;
+}
+
+.nav-logo {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #0b1528;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: -0.5px;
+}
+
+.nav-links {
+  display: flex;
+  gap: 3rem;
+  font-weight: 700;
+  color: #333333;
+  font-size: 0.95rem;
+}
+
+.nav-user {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background-color: #0b1528;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hero-wrapper {
+  margin-top: 130px;
+}
+
+.pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid rgba(11, 21, 40, 0.15);
+  padding: 8px 18px;
+  border-radius: 50px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #0b1528;
+  margin-bottom: 1.5rem;
+  text-transform: uppercase;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.02);
+}
+
+.hero-heading {
+  font-family: 'Poppins', sans-serif !important;
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #111111 !important;
+  letter-spacing: -1px;
+  margin-bottom: 1.5rem;
+}
+
+.hero-heading .highlight {
+  color: #0b1528 !important;
+}
+
+.hero-desc {
+  font-size: 1.1rem;
+  color: #333333 !important;
+  line-height: 1.6;
+  max-width: 500px;
+  margin-bottom: 2.5rem;
+  font-weight: 600;
+}
+
+div[data-testid='stForm'] {
+  background: rgba(255, 255, 255, 0.65) !important;
+  backdrop-filter: blur(30px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(200%) !important;
+  border: 1px solid rgba(11, 21, 40, 0.1) !important;
+  border-radius: 30px !important;
+  padding: 2.5rem 2.2rem !important;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08) !important;
+}
+
+.card-title {
+  font-size: 1.7rem;
+  font-weight: 900;
+  color: #0b1528;
+  text-align: center;
+  margin-bottom: 8px;
+  letter-spacing: -0.5px;
+}
+
+.card-subtitle {
+  font-size: 0.95rem;
+  color: #555555;
+  text-align: center;
+  margin-bottom: 1.8rem;
+  font-weight: 600;
+}
+
+.social-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 50px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  letter-spacing: 0.5px;
+}
+
+.social-google {
+  background: #ffffff;
+  color: #111111;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.03);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  color: #888888;
+  font-size: 0.8rem;
+  font-weight: 800;
+  margin: 1.5rem 0;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.auth-divider:not(:empty)::before {
+  margin-right: 1em;
+}
+
+.auth-divider:not(:empty)::after {
+  margin-left: 1em;
+}
+
+div[data-testid='stTextInput'] input {
+  background: rgba(255, 255, 255, 0.9) !important;
+  padding: 14px 20px !important;
+  font-size: 0.95rem !important;
+  color: #111111 !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.02) inset !important;
+}
+
+div[data-testid='stTextInput'] input:focus {
+  background: #ffffff !important;
+  border-color: #0b1528 !important;
+  box-shadow: 0 0 0 2px rgba(11, 21, 40, 0.2) !important;
+}
+
+.terms-text {
+  font-size: 0.75rem;
+  color: #666666;
+  text-align: center;
+  margin-top: 1.5rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.stButton > button,
+div[data-testid='stFormSubmitButton'] > button {
+  border-radius: 9999px !important;
+  transition: all 0.3s ease !important;
+  padding: 12px 24px !important;
+  line-height: 1.5 !important;
+}
+
+div[data-testid='stFormSubmitButton'] button {
+  background: #0b1528 !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  font-size: 0.95rem !important;
+  text-transform: uppercase !important;
+  letter-spacing: 1.5px !important;
+  border: 1px solid #0b1528 !important;
+  width: 100% !important;
+  box-shadow: 0 8px 20px rgba(11, 21, 40, 0.15) !important;
+  margin-top: 0.8rem !important;
+}
+
+.chat-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.25rem 1.25rem 0.25rem;
+  border-bottom: 1px solid rgba(11, 21, 40, 0.08);
+  margin-bottom: 1.25rem;
+}
+
+.chat-sidebar-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0b1528;
+  letter-spacing: -0.3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-section-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin: 1.5rem 0 0.75rem 0.25rem;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: #334155;
+  font-size: 0.88rem;
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+}
+
+.history-item:hover {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(11, 21, 40, 0.08);
+  color: #0b1528;
+}
+
+.history-item.active {
+  background: #0b1528;
+  color: #ffffff;
+}
