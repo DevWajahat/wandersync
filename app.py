@@ -3,9 +3,16 @@ import json
 import urllib.parse
 import time
 import requests
+import logging
 from datetime import datetime, timezone
 import streamlit as st
+
 from groq import Groq
+from google import genai
+from google.genai import types
+from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
 from core.firebase import (
     init_firebase,
     map_firebase_error,
@@ -13,8 +20,13 @@ from core.firebase import (
     exchange_google_code,
     sync_google_user_to_firebase
 )
-from google.cloud import firestore
-from google.cloud.firestore_v1.base_query import FieldFilter
+
+# --- LOGGING SETUP ---
+logging.basicConfig(
+    filename='wander_errors.log',
+    level=logging.ERROR,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 
 st.set_page_config(
     page_title="WanderSync",
@@ -28,33 +40,33 @@ def load_css(*paths: str) -> None:
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 def fetch_location_image(location_name):
-    """Fetches a real, high-quality photograph of the destination from Wikipedia's open API."""
     try:
         url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(location_name)}"
         headers = {"User-Agent": "WanderSync/1.0 (contact@example.com)"}
         response = requests.get(url, headers=headers, timeout=4).json()
         
-        # Try to grab the high-resolution original image first
         if "originalimage" in response and "source" in response["originalimage"]:
             return response["originalimage"]["source"]
-        # Fallback to thumbnail if original is missing
         elif "thumbnail" in response and "source" in response["thumbnail"]:
             return response["thumbnail"]["source"]
-    except Exception:
-        pass
+    except Exception as e:
+        logging.error(f"Image Fetch Error for {location_name}", exc_info=True)
     
-    # Ultimate fallback: A beautiful, generic high-res travel image from Unsplash
     return "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?q=80&w=1000&auto=format&fit=crop"
 
 db, auth, FIREBASE_WEB_API_KEY = init_firebase()
 
+# --- INITIALIZE BOTH CLIENTS ---
 groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY", ""))
+genai_client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", ""))
 
 MODEL_MAP = {
-    "GPT OSS 120B": "openai/gpt-oss-120b", 
-    "GPT OSS 20B": "openai/gpt-oss-20b",
-    "Qwen 3.6 27B": "qwen/qwen3.6-27b",
-    "Qwen 3.8 27B": "qwen/qwen3.8-27b"
+    "GPT OSS 120B (Groq)": "openai/gpt-oss-120b", 
+    "GPT OSS 20B (Groq)": "openai/gpt-oss-20b",
+    "Qwen 3.6 27B (Groq)": "qwen/qwen3.6-27b",
+    "Qwen 3.8 27B (Groq)": "qwen/qwen3.8-27b",
+    "Gemini 3.7 Flash": "gemini-3.7-flash",
+    "Gemini 3.6 Flash": "gemini-3.6-flash"
 }
 
 # --- STATE MANAGEMENT ---
@@ -70,6 +82,12 @@ if "message_cursor" not in st.session_state:
     st.session_state.message_cursor = None
 if "has_more_messages" not in st.session_state:
     st.session_state.has_more_messages = False
+if "is_generating" not in st.session_state:
+    st.session_state.is_generating = False
+if "suggestions" not in st.session_state:
+    st.session_state.suggestions = ["Plan a 5-day trip from Seattle to Tokyo.", "Budget honeymoon in Amalfi Coast", "Family vacation in Orlando"]
+if "suggestion_clicked" not in st.session_state:
+    st.session_state.suggestion_clicked = None
 
 def toggle_auth():
     st.session_state.auth_mode = "login" if st.session_state.auth_mode == "signup" else "signup"
@@ -80,6 +98,7 @@ def logout():
     st.session_state.messages = []
     st.session_state.message_cursor = None
     st.session_state.has_more_messages = False
+    st.session_state.suggestions = ["Plan a 5-day trip from Seattle to Tokyo.", "Budget honeymoon in Amalfi Coast", "Family vacation in Orlando"]
     st.rerun()
 
 def clear_chat():
@@ -87,6 +106,7 @@ def clear_chat():
     st.session_state.messages = []
     st.session_state.message_cursor = None
     st.session_state.has_more_messages = False
+    st.session_state.suggestions = ["Plan a 5-day trip from Seattle to Tokyo.", "Budget honeymoon in Amalfi Coast", "Family vacation in Orlando"]
     st.rerun()
 
 # --- DATABASE HELPERS ---
@@ -99,16 +119,13 @@ def create_chat_session(uid, first_prompt):
             "title": title,
             "updated_at": firestore.SERVER_TIMESTAMP
         })
-        print(f"✅ DB DEBUG: Created session {doc_ref.id} for user {uid}")
         return doc_ref.id
     except Exception as e:
-        error_msg = f"❌ DB CREATE ERROR: {str(e)}"
-        print(error_msg)
+        logging.error("DB Create Session Error", exc_info=True)
         return None
 
 def save_message_to_db(session_id, role, content):
     if not session_id:
-        print("❌ DB DEBUG: Skipped saving, no session_id provided.")
         return
     try:
         db.collection("chat_sessions").document(session_id).collection("messages").add({
@@ -119,10 +136,8 @@ def save_message_to_db(session_id, role, content):
         db.collection("chat_sessions").document(session_id).update({
             "updated_at": firestore.SERVER_TIMESTAMP
         })
-        print(f"✅ DB DEBUG: Saved '{role}' message to session {session_id}")
     except Exception as e:
-        error_msg = f"❌ DB SAVE ERROR: {str(e)}"
-        print(error_msg)
+        logging.error("DB Save Message Error", exc_info=True)
 
 def load_paginated_messages(session_id, limit=10):
     try:
@@ -143,13 +158,14 @@ def load_paginated_messages(session_id, limit=10):
         else:
             st.session_state.has_more_messages = False
     except Exception as e:
-        print(f"❌ DB LOAD ERROR: {str(e)}")
+        logging.error("DB Load Pagination Error", exc_info=True)
 
 def switch_session(session_id):
     st.session_state.active_session_id = session_id
     st.session_state.messages = []
     st.session_state.message_cursor = None
     st.session_state.has_more_messages = True
+    st.session_state.suggestions = [] 
     load_paginated_messages(session_id)
     st.rerun()
 
@@ -360,9 +376,7 @@ def dashboard_page():
         st.markdown('<div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin: 1.5rem 0 0.5rem 0;">History</div>', unsafe_allow_html=True)
         
         try:
-            # Fetch by uid ONLY (bypasses the Firebase composite index error)
             raw_sessions = db.collection("chat_sessions").where(filter=FieldFilter("uid", "==", st.session_state.user)).stream()
-            
             sessions_list = []
             for session in raw_sessions:
                 data = session.to_dict()
@@ -380,7 +394,7 @@ def dashboard_page():
                     if st.button(s_data.get("title", "Untitled Trip"), key=f"btn_{s_id}", use_container_width=True):
                         switch_session(s_id)
         except Exception as e:
-            st.error(f"Sidebar Error: {str(e)}")
+            logging.error("Sidebar Error", exc_info=True)
             
         st.markdown('<div style="margin-top: auto; padding-top: 2rem;"></div>', unsafe_allow_html=True)
         st.button("Log Out", on_click=logout, use_container_width=True)
@@ -388,13 +402,15 @@ def dashboard_page():
     if len(st.session_state.messages) == 0:
         st.markdown(
             """
-            <div style="text-align: center; margin-top: 15vh;">
+            <div style="text-align: center; margin-top: 15vh; padding-bottom: 50px;">
                 <h1 style="font-family: 'Poppins', sans-serif; font-weight: 800; color: #0B1528; font-size: 3.2rem; letter-spacing: -1px; margin-bottom: 0.5rem;">Hello, Explorer.</h1>
-                <p style="color: #64748b; font-size: 1.1rem; font-weight: 500;">How can WanderSync help you plan today?</p>
+                <p style="color: #64748b; font-size: 1.1rem; font-weight: 500;">Anticipation refined. Where shall we engineer your next journey?</p>
             </div>
             """, 
             unsafe_allow_html=True
         )
+        if not st.session_state.suggestions:
+            st.session_state.suggestions = ["Plan a 5-day trip from Seattle to Tokyo.", "Budget honeymoon in Amalfi Coast", "Family vacation in Orlando"]
     else:
         if st.session_state.has_more_messages:
             col1, col2, col3 = st.columns([1, 2, 1])
@@ -411,6 +427,22 @@ def dashboard_page():
     bottom_container = st.bottom if hasattr(st, "bottom") else st._bottom
         
     with bottom_container:
+        if st.session_state.suggestions and not st.session_state.is_generating:
+            st.markdown("""
+                <style>
+                .suggestion-container { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px 12px; margin-top: -10px; max-width: 850px; margin-left: auto; margin-right: auto; }
+                </style>
+                <div class="suggestion-container">
+            """, unsafe_allow_html=True)
+            
+            cols = st.columns(len(st.session_state.suggestions))
+            for i, suggestion in enumerate(st.session_state.suggestions):
+                with cols[i]:
+                    if st.button(f"✦ {suggestion}", key=f"sugg_btn_{i}"):
+                        st.session_state.suggestion_clicked = suggestion
+                        st.session_state.suggestions = []
+                        st.rerun()
+
         col_model, col_input = st.columns([0.25, 0.75], vertical_alignment="center")
         
         with col_model:
@@ -422,17 +454,27 @@ def dashboard_page():
             )
             
         with col_input:
-            user_input = st.chat_input("Ask WanderSync...")
-            
-    if user_input:
+            chat_input_val = st.chat_input("Ask WanderSync or select a starting path...")
+
+    inferred_input = None
+    if st.session_state.suggestion_clicked:
+        inferred_input = st.session_state.suggestion_clicked
+        st.session_state.suggestion_clicked = None
+    elif chat_input_val:
+        inferred_input = chat_input_val
+        st.session_state.suggestions = []
+
+    if inferred_input:
+        st.session_state.is_generating = True
+        
         if not st.session_state.active_session_id:
-            st.session_state.active_session_id = create_chat_session(st.session_state.user, user_input)
+            st.session_state.active_session_id = create_chat_session(st.session_state.user, inferred_input)
             
-        st.session_state.messages.append({"role": "user", "content": user_input})
-        save_message_to_db(st.session_state.active_session_id, "user", user_input)
+        st.session_state.messages.append({"role": "user", "content": inferred_input})
+        save_message_to_db(st.session_state.active_session_id, "user", inferred_input)
         
         with st.chat_message("user"):
-            st.markdown(user_input)
+            st.markdown(inferred_input)
         
         with st.chat_message("assistant"):
             try:
@@ -448,110 +490,195 @@ def dashboard_page():
                     unsafe_allow_html=True
                 )
 
-                system_msg = {
-                    "role": "system", 
-                    "content": """You are WanderSync, a premium AI travel architect. 
-                    Your goal is to gather EXACTLY 4 pieces of information from the user:
-                    1. Origin (Starting location)
-                    2. Destination (Target location)
-                    3. Travel Dates (or duration)
-                    4. Budget
-                    
-                    If ANY of these are missing, politely ask for the missing information.
-                    Once ALL 4 are provided, you MUST call the `plan_trip` tool to generate the comprehensive itinerary. Do NOT provide an itinerary directly in plain text."""
-                }
+                system_msg_content = """You are WanderSync, a premium AI travel architect. 
+                Your goal is to gather EXACTLY 4 pieces of information from the user:
+                1. Origin (Starting location)
+                2. Destination (Target location)
+                3. Travel Dates (or duration)
+                4. Budget
                 
-                tools = [
-                    {
-                        "type": "function",
-                        "function": {
-                            "name": "plan_trip",
-                            "description": "Generates a complete, rich travel itinerary including hotels, packing lists, and day-by-day routing.",
-                            "parameters": {
-                                "type": "object",
-                                "properties": {
-                                    "origin": {"type": "string"},
-                                    "destination": {"type": "string"},
-                                    "dates": {"type": "string"},
-                                    "budget": {"type": "string"},
-                                    "hotel_stay": {"type": "string", "description": "Specific hotel recommendation and estimated nightly cost"},
-                                    "packing_list": {
-                                        "type": "array", 
-                                        "items": {"type": "string"}, 
-                                        "description": "List of 4 to 5 essential items detailing what to wear and pack"
-                                    },
-                                    "itinerary": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "day": {"type": "string", "description": "e.g., Day 1"},
-                                                "plan": {"type": "string", "description": "Detailed travel and activity routing for this day"}
-                                            }
-                                        }
-                                    }
-                                },
-                                "required": ["origin", "destination", "dates", "budget", "hotel_stay", "packing_list", "itinerary"]
-                            }
-                        }
-                    }
-                ]
-                
-                api_messages = [system_msg] + [{"role": msg["role"], "content": msg["content"]} for msg in st.session_state.messages[-4:]]
-                
-                stream = groq_client.chat.completions.create(
-                    model=MODEL_MAP[selected_model],
-                    messages=api_messages,
-                    tools=tools,
-                    tool_choice="auto",
-                    stream=True,
-                    temperature=0.2,
-                    max_tokens=2000
-                )
+                If ANY of these are missing, politely ask for the missing information.
+                Once ALL 4 are provided, you MUST call the `plan_trip` tool to generate the comprehensive itinerary. Do NOT provide an itinerary directly in plain text."""
+
+                is_gemini = "gemini" in MODEL_MAP[selected_model].lower()
                 
                 response_placeholder = st.empty()
                 full_response = ""
                 tool_call_name = None
-                tool_call_args = ""
+                tool_call_args = {}
                 has_cleared_spinner = False
-                
-                for chunk in stream:
-                    if not has_cleared_spinner:
-                        spinner_placeholder.empty()
-                        has_cleared_spinner = True
-                        
-                    if chunk.choices and chunk.choices[0].delta:
-                        delta = chunk.choices[0].delta
-                        if getattr(delta, 'tool_calls', None):
-                            tc = delta.tool_calls[0]
-                            if getattr(tc.function, 'name', None):
-                                tool_call_name = tc.function.name
-                            if getattr(tc.function, 'arguments', None):
-                                tool_call_args += tc.function.arguments
-                            
-                            response_placeholder.markdown(
-                                """
-                                <div style="display: flex; align-items: center; gap: 12px; color: #0B1528; font-weight: 700; font-family: 'Montserrat', sans-serif; padding: 15px 0;">
-                                    <div style="width: 20px; height: 20px; border: 3px solid #e2e8f0; border-top-color: #0B1528; border-radius: 50%; animation: spin 1s linear infinite;"></div>
-                                    Orchestrating hotels, packing data, and routing vectors...
-                                </div>
-                                """, 
-                                unsafe_allow_html=True
+
+                if is_gemini:
+                    plan_trip_tool = types.Tool(
+                        function_declarations=[
+                            types.FunctionDeclaration(
+                                name="plan_trip",
+                                description="Generates a complete, rich travel itinerary including hotels, packing lists, and day-by-day routing.",
+                                parameters={
+                                    "type": "OBJECT",
+                                    "properties": {
+                                        "origin": {"type": "STRING"},
+                                        "destination": {"type": "STRING"},
+                                        "dates": {"type": "STRING"},
+                                        "budget": {"type": "STRING"},
+                                        "hotel_stay": {"type": "STRING", "description": "Specific hotel recommendation and estimated nightly cost"},
+                                        "packing_list": {
+                                            "type": "ARRAY", 
+                                            "items": {"type": "STRING"}, 
+                                            "description": "List of 4 to 5 essential items detailing what to wear and pack"
+                                        },
+                                        "itinerary": {
+                                            "type": "ARRAY",
+                                            "items": {
+                                                "type": "OBJECT",
+                                                "properties": {
+                                                    "day": {"type": "STRING", "description": "e.g., Day 1"},
+                                                    "plan": {"type": "STRING", "description": "Detailed travel and activity routing for this day"}
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": ["origin", "destination", "dates", "budget", "hotel_stay", "packing_list", "itinerary"]
+                                }
                             )
-                        elif getattr(delta, 'content', None):
-                            full_response += delta.content
+                        ]
+                    )
+                    
+                    formatted_messages = []
+                    for msg in st.session_state.messages[-8:]:
+                        role = "user" if msg["role"] == "user" else "model"
+                        formatted_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=msg["content"])]))
+                    
+                    config = types.GenerateContentConfig(
+                        system_instruction=system_msg_content,
+                        tools=[plan_trip_tool],
+                        thinking_level="medium" 
+                    )
+                    
+                    stream = genai_client.models.generate_content_stream(
+                        model=MODEL_MAP[selected_model],
+                        contents=formatted_messages,
+                        config=config
+                    )
+                    
+                    for chunk in stream:
+                        if not has_cleared_spinner:
+                            spinner_placeholder.empty()
+                            has_cleared_spinner = True
+                        
+                        if chunk.function_calls:
+                            for fc in chunk.function_calls:
+                                tool_call_name = fc.name
+                                try:
+                                    tool_call_args = dict(fc.args) if fc.args else {}
+                                except:
+                                    tool_call_args = fc.args
+                                    
+                                response_placeholder.markdown(
+                                    """
+                                    <div style="display: flex; align-items: center; gap: 12px; color: #0B1528; font-weight: 700; font-family: 'Montserrat', sans-serif; padding: 15px 0;">
+                                        <div style="width: 20px; height: 20px; border: 3px solid #e2e8f0; border-top-color: #0B1528; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                                        Orchestrating hotels, packing data, and routing vectors...
+                                    </div>
+                                    """, 
+                                    unsafe_allow_html=True
+                                )
+                                
+                        if chunk.text:
+                            full_response += chunk.text
                             response_placeholder.markdown(full_response + "▌")
                             time.sleep(0.015)
                 
+                else:
+                    groq_tools = [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "plan_trip",
+                                "description": "Generates a complete, rich travel itinerary including hotels, packing lists, and day-by-day routing.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "origin": {"type": "string"},
+                                        "destination": {"type": "string"},
+                                        "dates": {"type": "string"},
+                                        "budget": {"type": "string"},
+                                        "hotel_stay": {"type": "string", "description": "Specific hotel recommendation and estimated nightly cost"},
+                                        "packing_list": {
+                                            "type": "array", 
+                                            "items": {"type": "string"}, 
+                                            "description": "List of 4 to 5 essential items detailing what to wear and pack"
+                                        },
+                                        "itinerary": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "day": {"type": "string", "description": "e.g., Day 1"},
+                                                    "plan": {"type": "string", "description": "Detailed travel and activity routing for this day"}
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": ["origin", "destination", "dates", "budget", "hotel_stay", "packing_list", "itinerary"]
+                                }
+                            }
+                        }
+                    ]
+                    
+                    system_msg_dict = {"role": "system", "content": system_msg_content}
+                    api_messages = [system_msg_dict] + [{"role": msg["role"], "content": msg["content"]} for msg in st.session_state.messages[-4:]]
+                    
+                    stream = groq_client.chat.completions.create(
+                        model=MODEL_MAP[selected_model],
+                        messages=api_messages,
+                        tools=groq_tools,
+                        tool_choice="auto",
+                        stream=True,
+                        temperature=0.2,
+                        max_tokens=2000
+                    )
+                    
+                    tool_call_args_str = ""
+                    for chunk in stream:
+                        if not has_cleared_spinner:
+                            spinner_placeholder.empty()
+                            has_cleared_spinner = True
+                            
+                        if chunk.choices and chunk.choices[0].delta:
+                            delta = chunk.choices[0].delta
+                            if getattr(delta, 'tool_calls', None):
+                                tc = delta.tool_calls[0]
+                                if getattr(tc.function, 'name', None):
+                                    tool_call_name = tc.function.name
+                                if getattr(tc.function, 'arguments', None):
+                                    tool_call_args_str += tc.function.arguments
+                                
+                                response_placeholder.markdown(
+                                    """
+                                    <div style="display: flex; align-items: center; gap: 12px; color: #0B1528; font-weight: 700; font-family: 'Montserrat', sans-serif; padding: 15px 0;">
+                                        <div style="width: 20px; height: 20px; border: 3px solid #e2e8f0; border-top-color: #0B1528; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                                        Orchestrating hotels, packing data, and routing vectors...
+                                    </div>
+                                    """, 
+                                    unsafe_allow_html=True
+                                )
+                            elif getattr(delta, 'content', None):
+                                full_response += delta.content
+                                response_placeholder.markdown(full_response + "▌")
+                                time.sleep(0.015)
+                                
+                    if tool_call_name == "plan_trip" and tool_call_args_str:
+                        tool_call_args = json.loads(tool_call_args_str)
+
                 if tool_call_name == "plan_trip":
-                    args = json.loads(tool_call_args)
-                    origin = args.get("origin", "Unknown Origin")
-                    destination = args.get("destination", "Unknown Destination")
-                    dates = args.get("dates", "Unknown Dates")
-                    budget = args.get("budget", "Unknown Budget")
-                    hotel_stay = args.get("hotel_stay", "Data unavailable.")
-                    packing_list = args.get("packing_list", [])
-                    itinerary = args.get("itinerary", [])
+                    origin = tool_call_args.get("origin", "Unknown Origin")
+                    destination = tool_call_args.get("destination", "Unknown Destination")
+                    dates = tool_call_args.get("dates", "Unknown Dates")
+                    budget = tool_call_args.get("budget", "Unknown Budget")
+                    hotel_stay = tool_call_args.get("hotel_stay", "Data unavailable.")
+                    packing_list = tool_call_args.get("packing_list", [])
+                    itinerary = tool_call_args.get("itinerary", [])
                     
                     packing_html = "".join([f"<li style='margin-bottom: 6px;'>{item}</li>" for item in packing_list])
                     itinerary_html = "".join([f"<div style='margin-bottom: 15px;'><strong style='color: #0B1528; font-size: 0.95rem;'>{day.get('day', '')}</strong><br><span style='color: #64748b; font-size: 0.9rem; line-height: 1.4; display: inline-block; margin-top: 4px;'>{day.get('plan', '')}</span></div>" for day in itinerary])
@@ -595,15 +722,25 @@ def dashboard_page():
                     response_placeholder.markdown(card_html, unsafe_allow_html=True)
                     st.session_state.messages.append({"role": "assistant", "content": card_html})
                     save_message_to_db(st.session_state.active_session_id, "assistant", card_html)
+                    
+                    st.session_state.suggestions = [
+                        "Adjust dates.",
+                        "Tighten budget.",
+                        "Change accommodation.",
+                        "Start new journey!"
+                    ]
                 else:
                     response_placeholder.markdown(full_response)
                     st.session_state.messages.append({"role": "assistant", "content": full_response})
                     save_message_to_db(st.session_state.active_session_id, "assistant", full_response)
                 
             except Exception as e:
-                error_msg = f"API Connection Error: {str(e)}"
+                logging.error("Generative API Error", exc_info=True)
+                error_msg = "I encountered a hiccup processing this route. Please try again."
                 st.error(error_msg)
                 st.session_state.messages.append({"role": "assistant", "content": error_msg})
+        
+        st.session_state.is_generating = False
         st.rerun()
 
 page_auth = st.Page(auth_page, title="Welcome", url_path="login", default=True)
