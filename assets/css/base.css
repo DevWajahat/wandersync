@@ -1,0 +1,38 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&family=Montserrat:wght@400;500;600;700;800&display=swap');
+
+/* ============================================================
+   BASE — loaded on EVERY page.
+   Keep this file to things that are truly global: fonts and
+   hiding Streamlit's own chrome. Anything about how a specific
+   page looks (auth vs. dashboard) belongs in auth.css / chat.css
+   so the two pages can never fight over the same selector.
+   ============================================================ */
+
+* {
+  font-family: 'Montserrat', sans-serif !important;
+}
+
+/* Keep the header bar present (it owns the sidebar-collapse arrow)
+   but make it invisible so it doesn't look like a bar. */
+header[data-testid='stHeader'] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Hide the deploy/menu button + footer everywhere. */
+[data-testid='stToolbar'],
+footer,
+#MainMenu {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+/* Shared pill-shaped button reset. Individual pages decide the
+   fill color / weight on top of this. */
+.stButton > button,
+div[data-testid='stFormSubmitButton'] > button {
+  border-radius: 9999px !important;
+  transition: all 0.2s ease !important;
+  padding: 12px 24px !important;
+  line-height: 1.5 !important;
+}

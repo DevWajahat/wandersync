@@ -1,26 +1,59 @@
-import streamlit as st
+import os
+import json
+import urllib.parse
+import time
 import requests
+import streamlit as st
+from groq import Groq
 from core.firebase import (
-    init_firebase, 
-    map_firebase_error, 
-    get_google_auth_url, 
-    exchange_google_code, 
+    init_firebase,
+    map_firebase_error,
+    get_google_auth_url,
+    exchange_google_code,
     sync_google_user_to_firebase
 )
 
 st.set_page_config(
-    page_title="WanderSync", 
-    page_icon="✈️", 
-    layout="wide", 
+    page_title="WanderSync",
+    page_icon="✈️",
+    layout="wide",
     initial_sidebar_state="expanded" if st.session_state.get("user") else "collapsed"
 )
 
-with open("assets/css/style.css") as f:
-    st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+def load_css(*paths: str) -> None:
+    css = "".join(open(p).read() for p in paths)
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+
+def fetch_location_image(location_name):
+    """Fetches a real, high-quality photograph of the destination from Wikipedia's open API."""
+    try:
+        url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(location_name)}"
+        headers = {"User-Agent": "WanderSync/1.0 (contact@example.com)"}
+        response = requests.get(url, headers=headers, timeout=4).json()
+        
+        # Try to grab the high-resolution original image first
+        if "originalimage" in response and "source" in response["originalimage"]:
+            return response["originalimage"]["source"]
+        # Fallback to thumbnail if original is missing
+        elif "thumbnail" in response and "source" in response["thumbnail"]:
+            return response["thumbnail"]["source"]
+    except Exception:
+        pass
+    
+    # Ultimate fallback: A beautiful, generic high-res travel image from Unsplash
+    return "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?q=80&w=1000&auto=format&fit=crop"
 
 db, auth, FIREBASE_WEB_API_KEY = init_firebase()
 
-# --- 1. SESSION STATE MANAGEMENT ---
+groq_client = Groq(api_key=os.environ.get("GROQ_API_KEY", ""))
+
+MODEL_MAP = {
+    "GPT OSS 120B": "openai/gpt-oss-120b", 
+    "GPT OSS 20B": "openai/gpt-oss-20b",
+    "Qwen 3.6 27B": "qwen/qwen3.6-27b",
+    "Qwen 3.8 27B": "qwen/qwen3.8-27b"
+}
+
 if "auth_mode" not in st.session_state:
     st.session_state.auth_mode = "signup"
 if "user" not in st.session_state:
@@ -40,13 +73,10 @@ def clear_chat():
     st.session_state.messages = []
     st.rerun()
 
-# --- 2. GOOGLE OAUTH INTERCEPTOR ---
 if "code" in st.query_params and st.session_state.user is None:
-    # 1. Grab the code FIRST
     code = st.query_params.get("code")
-    
-    # DO NOT clear query params here! It will abort the script.
-    
+
+    load_css("assets/css/base.css")
     st.markdown(
         """
         <style>
@@ -63,27 +93,23 @@ if "code" in st.query_params and st.session_state.user is None:
         """,
         unsafe_allow_html=True
     )
-    
-    # 2. Safely exchange the code with Google
+
     user_info = exchange_google_code(code)
-    
+
     if user_info:
-        # 3. Save to Firebase and update local state
         uid = sync_google_user_to_firebase(user_info, db, auth)
         st.session_state.user = uid
         st.session_state.auth_mode = "login"
-        
-        # 4. Now that auth is finished, clear the URL and push to Dashboard
-        st.query_params.clear() 
-        st.rerun() 
+        st.query_params.clear()
+        st.rerun()
     else:
         st.query_params.clear()
         st.error("Google authentication failed. Please try again.")
         st.stop()
 
-
-# --- 3. PAGE: AUTHENTICATION (ROOT) ---
 def auth_page():
+    load_css("assets/css/base.css", "assets/css/auth.css")
+
     st.markdown(
         """
         <style>
@@ -111,7 +137,7 @@ def auth_page():
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             </div>
         </div>
-        """, 
+        """,
         unsafe_allow_html=True
     )
 
@@ -124,21 +150,23 @@ def auth_page():
             <div class="pill-badge">✦ Premium AI Travel Companion</div>
             <div class="hero-heading">Synchronize Your<br>Wanderlust with<br><span class="highlight">Precision.</span></div>
             <div class="hero-desc">Experience travel planning elevated by artificial intelligence. Curated itineraries, intelligent forecasting, and seamless logistics—designed for the modern explorer.</div>
-            """, 
+            """,
             unsafe_allow_html=True
         )
         cta_col1, cta_col2, _ = st.columns([0.45, 0.45, 0.10])
-        with cta_col1: st.button("Start Your Journey", key="cta_start")
-        with cta_col2: st.button("See How It Works", key="cta_video")
+        with cta_col1:
+            st.button("Start Your Journey", key="cta_start")
+        with cta_col2:
+            st.button("See How It Works", key="cta_video")
 
     with col_right:
         with st.form(key="auth_form", clear_on_submit=False):
             title = "Join WanderSync Premium" if st.session_state.auth_mode == "signup" else "Welcome Back"
             subtitle = "Unlock personalized, AI-driven itineraries." if st.session_state.auth_mode == "signup" else "Log in to your account."
-            
+
             st.markdown(f'<div class="card-title">{title}</div>', unsafe_allow_html=True)
             st.markdown(f'<div class="card-subtitle">{subtitle}</div>', unsafe_allow_html=True)
-            
+
             google_url = get_google_auth_url()
             st.markdown(
                 f"""
@@ -166,11 +194,11 @@ def auth_page():
                     else:
                         try:
                             user = auth.create_user(email=email.strip(), password=password.strip(), display_name=full_name.strip())
-                            
+
                             name_parts = full_name.strip().split(" ", 1)
                             first_name = name_parts[0]
                             last_name = name_parts[1] if len(name_parts) > 1 else ""
-                            
+
                             db.collection("users").document(user.uid).set({
                                 "first_name": first_name,
                                 "last_name": last_name,
@@ -178,7 +206,7 @@ def auth_page():
                                 "email": email.strip(),
                                 "role": "user"
                             })
-                            
+
                             st.success("Account created successfully! Switching to login.")
                             st.session_state.auth_mode = "login"
                             st.rerun()
@@ -197,7 +225,7 @@ def auth_page():
                         try:
                             url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FIREBASE_WEB_API_KEY}"
                             r = requests.post(url, json={"email": email.strip(), "password": password.strip(), "returnSecureToken": True})
-                            
+
                             if r.status_code == 200:
                                 st.session_state.user = r.json()['localId']
                                 st.rerun()
@@ -211,148 +239,398 @@ def auth_page():
         toggle_label = "Already have an account? Log in" if st.session_state.auth_mode == "signup" else "Don't have an account? Sign up"
         st.button(toggle_label, on_click=toggle_auth, key="auth_toggle_btn")
 
-
-# --- 4. PAGE: DASHBOARD CHAT UI ---
 def dashboard_page():
     st.markdown(
         """
         <style>
-            [data-testid="stAppViewContainer"] { 
-                background: #ffffff !important; 
-                background-image: none !important; 
-            }
-            .block-container { 
-                padding-top: 2rem !important; 
-                padding-bottom: 120px !important; 
-                max-width: 850px !important; 
-            }
-            section[data-testid="stSidebar"] {
-                background: #f8f9fa !important;
-                border-right: 1px solid rgba(0, 0, 0, 0.06) !important;
-                padding-top: 1rem !important;
-            }
-            header[data-testid="stHeader"] {
-                background: transparent !important;
-                box-shadow: none !important;
-            }
-            header[data-testid="stHeader"] svg {
-                stroke: #1f1f1f !important; 
-            }
-            [data-testid="stChatMessage"] {
-                background-color: transparent !important;
-                padding: 1rem 0 !important;
-            }
-            [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-                background-color: #f0f4f9 !important;
-                border-radius: 24px !important;
-                padding: 1.2rem 1.5rem !important;
-                margin: 0.8rem 0 !important;
-            }
-            div[data-testid="stBottomBlockContainer"] { 
-                background: rgba(255, 255, 255, 0.95) !important;
-                backdrop-filter: blur(20px) !important;
-                border-top: 1px solid rgba(0, 0, 0, 0.04);
-            }
-            div[data-testid="stChatInput"] textarea {
-                background: #f0f4f9 !important;
-                border-radius: 24px !important;
-                border: 1px solid transparent !important;
-                padding: 14px 20px !important;
-                color: #1f1f1f !important;
-                font-size: 0.95rem !important;
-                box-shadow: none !important;
-            }
+        [data-testid="stAppViewContainer"] { 
+            background: #ffffff !important; 
+        }
+        .block-container { 
+            padding-top: 2rem !important; 
+            padding-bottom: 120px !important; 
+            max-width: 900px !important; 
+        }
+        
+        section[data-testid="stSidebar"] {
+            background: rgba(255, 255, 255, 0.55) !important;
+            backdrop-filter: blur(25px) saturate(180%) !important;
+            border-right: 1px solid rgba(11, 21, 40, 0.08) !important;
+        }
+        
+        section[data-testid="stSidebar"] .stButton > button {
+            width: 100% !important;
+            background-color: #ffffff !important;
+            border: 1px solid rgba(11, 21, 40, 0.1) !important;
+            color: #0B1528 !important;
+            font-family: 'Montserrat', sans-serif !important;
+            font-weight: 700 !important;
+            border-radius: 12px !important;
+            padding: 10px !important;
+            transition: all 0.2s ease !important;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02) !important;
+        }
+        
+        section[data-testid="stSidebar"] .stButton > button:hover {
+            background-color: #f4f6f9 !important;
+            border-color: #0B1528 !important;
+            transform: translateY(-1px) !important;
+        }
+
+        header[data-testid="stHeader"] { 
+            background: transparent !important; 
+            box-shadow: none !important; 
+        }
+        header[data-testid="stHeader"] svg { 
+            stroke: #0B1528 !important; 
+        }
+        [data-testid="stChatMessage"] { 
+            background-color: transparent !important; 
+            padding: 1rem 0 !important; 
+        }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+            background-color: #f8f9fc !important; 
+            border-radius: 24px !important; 
+            padding: 1.2rem 1.5rem !important; 
+            margin: 0.8rem 0 !important;
+        }
+        
+        [data-testid="stBottom"] {
+            background: #ffffff !important;
+            border: 1px solid rgba(11, 21, 40, 0.1) !important;
+            border-radius: 40px !important;
+            padding: 12px 12px !important;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.05) !important;
+            max-width: 850px !important;
+            margin: 0 auto 25px auto !important;
+            width: calc(100% - 2rem) !important;
+            display: flex !important;
+            align-items: center !important;
+        }
+        
+        [data-testid="stBottomBlockContainer"] {
+            background: transparent !important;
+            padding: 0 !important;
+        }
+        
+        [data-testid="stBottom"] > div > div > div {
+            gap: 0 !important;
+        }
+        [data-testid="stBottom"] .element-container {
+            margin-bottom: 0 !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stHorizontalBlock"] {
+            gap: 12px !important;
+            align-items: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="column"] {
+            padding: 0 !important;
+        }
+        
+        [data-testid="stBottom"] .stSelectbox {
+            margin-bottom: 0 !important;
+        }
+        
+        [data-testid="stBottom"] [data-baseweb="select"] > div {
+            background: #f4f6f9 !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 20px !important;
+            min-height: 42px !important;
+            padding: 0 12px !important;
+            cursor: pointer !important;
+        }
+        
+        [data-testid="stBottom"] [data-baseweb="select"] * {
+            font-size: 0.85rem !important;
+            font-weight: 700 !important;
+            color: #0B1528 !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stChatInput"] {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            padding: 0 !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stChatInput"] > div {
+            background: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stChatInput"] textarea {
+            background: transparent !important;
+            min-height: 42px !important;
+            padding: 10px 12px !important;
+            font-size: 0.95rem !important;
+            color: #0B1528 !important;
+            border: none !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stChatInput"] textarea:focus {
+            box-shadow: none !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stChatInput"] button {
+            background: #0B1528 !important;
+            border-radius: 50% !important;
+            width: 38px !important;
+            height: 38px !important;
+            padding: 0 !important;
+            margin: 2px 4px 0 0 !important;
+        }
+        
+        [data-testid="stBottom"] [data-testid="stChatInput"] button svg {
+            fill: #ffffff !important;
+        }
+        
+        div[data-testid="stVerticalBlock"] > div[style*="flex-direction: column"] > div[data-testid="stVerticalBlock"] {
+            gap: 0 !important;
+        }
         </style>
         """, 
         unsafe_allow_html=True
     )
     
-    # --- Sidebar Layout ---
     with st.sidebar:
         st.markdown(
             """
             <div style="display: flex; align-items: center; gap: 10px; padding: 0.5rem 0.25rem 1.5rem 0.25rem; border-bottom: 1px solid rgba(0,0,0,0.06); margin-bottom: 1rem;">
-                <span style="font-size: 1.2rem; font-weight: 800; color: #1f1f1f; font-family: 'Poppins', sans-serif;">WanderSync</span>
+                <span style="font-size: 1.2rem; font-weight: 800; color: #0B1528; font-family: 'Poppins', sans-serif;">WanderSync</span>
             </div>
             """, 
             unsafe_allow_html=True
         )
-        
         st.button("＋ New Journey", on_click=clear_chat, use_container_width=True)
-        
-        st.markdown('<div class="history-section-title" style="font-size: 0.7rem; font-weight: 700; color: #5e5e5e; text-transform: uppercase; letter-spacing: 1px; margin: 1.5rem 0 0.5rem 0;">Recent</div>', unsafe_allow_html=True)
+        st.markdown('<div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin: 1.5rem 0 0.5rem 0;">Recent</div>', unsafe_allow_html=True)
         st.markdown(
             """
-            <div class="history-item active" style="padding: 8px 12px; border-radius: 12px; background: #e3e3e3; font-size: 0.85rem; font-weight: 600; color: #1f1f1f; margin-bottom: 4px; cursor: pointer;">
+            <div style="padding: 8px 12px; border-radius: 12px; background: #0B1528; font-size: 0.85rem; font-weight: 600; color: #ffffff; margin-bottom: 4px; cursor: pointer;">
                 Current Planning Session
             </div>
             """, 
             unsafe_allow_html=True
         )
-        
         st.markdown('<div style="margin-top: auto; padding-top: 2rem;"></div>', unsafe_allow_html=True)
         st.button("Log Out", on_click=logout, use_container_width=True)
 
-    # --- Top Bar with Clean Model Selector ---
-    top_col1, top_col2 = st.columns([0.7, 0.3])
-    with top_col1:
-        st.markdown(
-            """
-            <div>
-                <h3 style="font-family: 'Poppins', sans-serif; font-weight: 800; color: #1f1f1f; margin: 0; font-size: 1.5rem;">Trip Planner</h3>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-    with top_col2:
-        selected_model = st.selectbox(
-            "Model Engine",
-            [
-                "Gemini 1.5 Pro", 
-                "Gemini 1.5 Flash", 
-                "Groq: GPT OSS 120B", 
-                "Groq: GPT OSS 20B",
-                "Groq: Qwen 3.8 27B",
-                "Groq: Qwen 3.6 27B"
-            ],
-            key="model_selector",
-            label_visibility="collapsed"
-        )
-
-    # --- Main Chat Area ---
     if len(st.session_state.messages) == 0:
         st.markdown(
             """
             <div style="text-align: center; margin-top: 15vh;">
-                <h1 style="font-family: 'Poppins', sans-serif; font-weight: 800; color: #1f1f1f; font-size: 2.8rem; letter-spacing: -1px; margin-bottom: 0.5rem;">Hello, Explorer.</h1>
-                <p style="color: #5e5e5e; font-size: 1.05rem; font-weight: 500;">How can WanderSync help you plan today?</p>
+                <h1 style="font-family: 'Poppins', sans-serif; font-weight: 800; color: #0B1528; font-size: 3.2rem; letter-spacing: -1px; margin-bottom: 0.5rem;">Hello, Explorer.</h1>
+                <p style="color: #64748b; font-size: 1.1rem; font-weight: 500;">How can WanderSync help you plan today?</p>
             </div>
             """, 
             unsafe_allow_html=True
         )
     else:
         for msg in st.session_state.messages:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
+            if msg["role"] != "system":
+                with st.chat_message(msg["role"]):
+                    st.markdown(msg["content"], unsafe_allow_html=True)
 
-    # --- Standard Chat Input ---
-    user_input = st.chat_input("Ask WanderSync...")
-    
+    bottom_container = st.bottom if hasattr(st, "bottom") else st._bottom
+        
+    with bottom_container:
+        col_model, col_input = st.columns([0.25, 0.75], vertical_alignment="center")
+        
+        with col_model:
+            selected_model = st.selectbox(
+                "Model Engine",
+                list(MODEL_MAP.keys()),
+                key="model_selector",
+                label_visibility="collapsed"
+            )
+            
+        with col_input:
+            user_input = st.chat_input("Ask WanderSync...")
+            
     if user_input:
         st.session_state.messages.append({"role": "user", "content": user_input})
         with st.chat_message("user"):
             st.markdown(user_input)
         
         with st.chat_message("assistant"):
-            response_text = f"Planning initiated for: **{user_input}** using **{selected_model}**. Response streaming is ready."
-            st.markdown(response_text)
-            st.session_state.messages.append({"role": "assistant", "content": response_text})
+            try:
+                spinner_placeholder = st.empty()
+                spinner_placeholder.markdown(
+                    """
+                    <div style="display: flex; align-items: center; gap: 12px; color: #0B1528; font-weight: 700; font-family: 'Montserrat', sans-serif; padding: 15px 0;">
+                        <div style="width: 20px; height: 20px; border: 3px solid #e2e8f0; border-top-color: #0B1528; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                        <style>@keyframes spin { 100% { transform: rotate(360deg); } }</style>
+                        WanderSync is analyzing your request...
+                    </div>
+                    """, 
+                    unsafe_allow_html=True
+                )
 
+                system_msg = {
+                    "role": "system", 
+                    "content": """You are WanderSync, a premium AI travel architect. 
+                    Your goal is to gather EXACTLY 4 pieces of information from the user:
+                    1. Origin (Starting location)
+                    2. Destination (Target location)
+                    3. Travel Dates (or duration)
+                    4. Budget
+                    
+                    If ANY of these are missing, politely ask for the missing information.
+                    Once ALL 4 are provided, you MUST call the `plan_trip` tool to generate the comprehensive itinerary. Do NOT provide an itinerary directly in plain text."""
+                }
+                
+                tools = [
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "plan_trip",
+                            "description": "Generates a complete, rich travel itinerary including hotels, packing lists, and day-by-day routing.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "origin": {"type": "string"},
+                                    "destination": {"type": "string"},
+                                    "dates": {"type": "string"},
+                                    "budget": {"type": "string"},
+                                    "hotel_stay": {"type": "string", "description": "Specific hotel recommendation and estimated nightly cost"},
+                                    "packing_list": {
+                                        "type": "array", 
+                                        "items": {"type": "string"}, 
+                                        "description": "List of 4 to 5 essential items detailing what to wear and pack"
+                                    },
+                                    "itinerary": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "day": {"type": "string", "description": "e.g., Day 1"},
+                                                "plan": {"type": "string", "description": "Detailed travel and activity routing for this day"}
+                                            }
+                                        }
+                                    }
+                                },
+                                "required": ["origin", "destination", "dates", "budget", "hotel_stay", "packing_list", "itinerary"]
+                            }
+                        }
+                    }
+                ]
+                
+                api_messages = [system_msg] + [{"role": msg["role"], "content": msg["content"]} for msg in st.session_state.messages]
+                
+                stream = groq_client.chat.completions.create(
+                    model=MODEL_MAP[selected_model],
+                    messages=api_messages,
+                    tools=tools,
+                    tool_choice="auto",
+                    stream=True,
+                    temperature=0.2,
+                    max_tokens=4096
+                )
+                
+                response_placeholder = st.empty()
+                full_response = ""
+                tool_call_name = None
+                tool_call_args = ""
+                has_cleared_spinner = False
+                
+                for chunk in stream:
+                    if not has_cleared_spinner:
+                        spinner_placeholder.empty()
+                        has_cleared_spinner = True
+                        
+                    if chunk.choices and chunk.choices[0].delta:
+                        delta = chunk.choices[0].delta
+                        if getattr(delta, 'tool_calls', None):
+                            tc = delta.tool_calls[0]
+                            if getattr(tc.function, 'name', None):
+                                tool_call_name = tc.function.name
+                            if getattr(tc.function, 'arguments', None):
+                                tool_call_args += tc.function.arguments
+                            
+                            response_placeholder.markdown(
+                                """
+                                <div style="display: flex; align-items: center; gap: 12px; color: #0B1528; font-weight: 700; font-family: 'Montserrat', sans-serif; padding: 15px 0;">
+                                    <div style="width: 20px; height: 20px; border: 3px solid #e2e8f0; border-top-color: #0B1528; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                                    Orchestrating hotels, packing data, and routing vectors...
+                                </div>
+                                """, 
+                                unsafe_allow_html=True
+                            )
+                        elif getattr(delta, 'content', None):
+                            full_response += delta.content
+                            response_placeholder.markdown(full_response + "▌")
+                            time.sleep(0.015)
+                
+                if tool_call_name == "plan_trip":
+                    args = json.loads(tool_call_args)
+                    origin = args.get("origin", "Unknown Origin")
+                    destination = args.get("destination", "Unknown Destination")
+                    dates = args.get("dates", "Unknown Dates")
+                    budget = args.get("budget", "Unknown Budget")
+                    hotel_stay = args.get("hotel_stay", "Data unavailable.")
+                    packing_list = args.get("packing_list", [])
+                    itinerary = args.get("itinerary", [])
+                    
+                    packing_html = "".join([f"<li style='margin-bottom: 6px;'>{item}</li>" for item in packing_list])
+                    itinerary_html = "".join([f"<div style='margin-bottom: 15px;'><strong style='color: #0B1528; font-size: 0.95rem;'>{day.get('day', '')}</strong><br><span style='color: #64748b; font-size: 0.9rem; line-height: 1.4; display: inline-block; margin-top: 4px;'>{day.get('plan', '')}</span></div>" for day in itinerary])
+                    
+                    # Fetching the real photograph from Wikimedia / Unsplash
+                    image_url = fetch_location_image(destination)
+                    
+                    card_html = f"""
+<div style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(20px); border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); overflow: hidden; margin: 10px 0; border: 1px solid rgba(11,21,40,0.1);">
+    <div style="width: 100%; height: 200px; background-image: url('{image_url}'); background-size: cover; background-position: center; position: relative;">
+        <div style="position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(to top, rgba(11,21,40,0.8), transparent); padding: 25px 20px 15px 20px;">
+            <h3 style="margin: 0; color: #ffffff; font-family: 'Poppins', sans-serif; font-size: 1.8rem; font-weight: 800; text-shadow: 0 2px 4px rgba(0,0,0,0.3);">
+                {destination} Escape
+            </h3>
+        </div>
+    </div>
+    <div style="padding: 24px;">
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 25px;">
+            <div style="background: #f4f6f9; padding: 8px 14px; border-radius: 12px; color: #0B1528; font-size: 0.85rem; font-weight: 700; border: 1px solid rgba(11,21,40,0.05);">📍 From: {origin}</div>
+            <div style="background: #f4f6f9; padding: 8px 14px; border-radius: 12px; color: #0B1528; font-size: 0.85rem; font-weight: 700; border: 1px solid rgba(11,21,40,0.05);">📅 {dates}</div>
+            <div style="background: #f4f6f9; padding: 8px 14px; border-radius: 12px; color: #0B1528; font-size: 0.85rem; font-weight: 700; border: 1px solid rgba(11,21,40,0.05);">💰 {budget}</div>
+        </div>
+        <div style="margin-bottom: 25px;">
+            <h4 style="color: #0B1528; font-family: 'Poppins', sans-serif; margin: 0 0 10px 0; font-size: 1.1rem; border-bottom: 2px solid #f4f6f9; padding-bottom: 5px;">🏨 Accommodation & Pricing</h4>
+            <p style="color: #64748b; margin: 0; font-size: 0.95rem; line-height: 1.6;">{hotel_stay}</p>
+        </div>
+        <div style="margin-bottom: 25px;">
+            <h4 style="color: #0B1528; font-family: 'Poppins', sans-serif; margin: 0 0 10px 0; font-size: 1.1rem; border-bottom: 2px solid #f4f6f9; padding-bottom: 5px;">🎒 What to Pack & Wear</h4>
+            <ul style="color: #64748b; margin: 0; padding-left: 20px; font-size: 0.95rem; line-height: 1.6;">
+                {packing_html}
+            </ul>
+        </div>
+        <div>
+            <h4 style="color: #0B1528; font-family: 'Poppins', sans-serif; margin: 0 0 15px 0; font-size: 1.1rem; border-bottom: 2px solid #f4f6f9; padding-bottom: 5px;">🗓️ Complete Itinerary</h4>
+            <div style="border-left: 2px solid #e2e8f0; padding-left: 18px; margin-left: 6px;">
+                {itinerary_html}
+            </div>
+        </div>
+    </div>
+</div>
+"""
+                    response_placeholder.markdown(card_html, unsafe_allow_html=True)
+                    st.session_state.messages.append({"role": "assistant", "content": card_html})
+                else:
+                    response_placeholder.markdown(full_response)
+                    st.session_state.messages.append({"role": "assistant", "content": full_response})
+                
+            except Exception as e:
+                error_msg = f"API Connection Error: {str(e)}"
+                st.error(error_msg)
+                st.session_state.messages.append({"role": "assistant", "content": error_msg})
+        st.rerun()
 
-
-# --- 5. CONDITIONAL ROUTING EXECUTION ---
 page_auth = st.Page(auth_page, title="Welcome", url_path="login", default=True)
-page_dash = st.Page(dashboard_page, title="Dashboard", url_path="dashboard", default=True)
+page_dash = st.Page(dashboard_page, title="Dashboard", url_path="dashboard")
 
 if st.session_state.user is None:
     pg = st.navigation([page_auth])

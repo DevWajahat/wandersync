@@ -1,0 +1,103 @@
+/* ---------- Bottom bar + chat input: white, light-tinted glass ---------- */
+div[data-testid='stChatInput'] textarea {
+  background: rgba(255, 255, 255, 0.7) !important;
+  backdrop-filter: blur(15px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(15px) saturate(150%) !important;
+  border-radius: 30px !important;
+  border: 1px solid rgba(11, 21, 40, 0.1) !important;
+  padding: 16px 200px 16px 24px !important;
+  font-size: 0.95rem !important;
+  color: #111111 !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06) !important;
+  transition: all 0.2s ease;
+}
+
+div[data-testid='stSelectbox'] {
+  position: fixed !important;
+  bottom: 56px !important;
+  right: calc(50vw - 520px) !important;
+  width: 140px !important;
+  z-index: 999999 !important;
+}
+
+div[data-testid='stSelectbox'] > div[data-baseweb='select'] > div {
+  background-color: rgba(240, 244, 249, 0.95) !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(11, 21, 40, 0.08) !important;
+  min-height: 34px !important;
+  padding: 0 6px !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05) !important;
+  cursor: pointer !important;
+}
+
+div[data-testid='stSelectbox'] * {
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  color: #333333 !important;
+}
+
+div[data-testid='stSelectbox'] label {
+  display: none !important;
+}
+
+@media (max-width: 1200px) {
+  div[data-testid='stSelectbox'] {
+    right: calc(50vw - 370px) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  div[data-testid='stSelectbox'] {
+    right: 85px !important;
+    width: 120px !important;
+  }
+
+  div[data-testid='stChatInput'] textarea {
+    padding-right: 170px !important;
+  }
+}
+
+/* ---------- Floating model-selector pill, nested inside the input bar ---------- */
+div[data-testid='stSelectbox'] {
+  position: fixed !important;
+  /* LIFTED UP: Vertically centered in the text box */
+  bottom: 48px !important;
+  /* PULLED LEFT: Anchors perfectly to the left of the send button inside the 850px container */
+  right: calc(50vw - 365px) !important;
+  width: 140px !important;
+  z-index: 999999 !important;
+}
+
+div[data-testid='stSelectbox'] > div[data-baseweb='select'] > div {
+  background-color: rgba(240, 244, 249, 0.95) !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(11, 21, 40, 0.08) !important;
+  min-height: 34px !important;
+  padding: 0 6px !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05) !important;
+  cursor: pointer !important;
+}
+
+div[data-testid='stSelectbox'] * {
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  color: #333333 !important;
+}
+
+div[data-testid='stSelectbox'] label {
+  display: none !important;
+}
+
+/* Responsive lock for smaller screens or when the sidebar slides open */
+@media (max-width: 900px) {
+  div[data-testid='stSelectbox'] {
+    /* Locks a rigid distance from the right edge so it never overlaps the send button */
+    right: 80px !important;
+    bottom: 48px !important;
+    width: 130px !important;
+  }
+
+  div[data-testid='stChatInput'] textarea {
+    padding-right: 170px !important;
+  }
+}
