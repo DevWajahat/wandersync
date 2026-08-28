@@ -3,6 +3,7 @@ import json
 import urllib.parse
 import time
 import requests
+from datetime import datetime, timezone
 import streamlit as st
 from groq import Groq
 from core.firebase import (
@@ -12,6 +13,8 @@ from core.firebase import (
     exchange_google_code,
     sync_google_user_to_firebase
 )
+from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 st.set_page_config(
     page_title="WanderSync",
@@ -54,28 +57,105 @@ MODEL_MAP = {
     "Qwen 3.8 27B": "qwen/qwen3.8-27b"
 }
 
+# --- STATE MANAGEMENT ---
 if "auth_mode" not in st.session_state:
     st.session_state.auth_mode = "signup"
 if "user" not in st.session_state:
     st.session_state.user = None
+if "active_session_id" not in st.session_state:
+    st.session_state.active_session_id = None
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "message_cursor" not in st.session_state:
+    st.session_state.message_cursor = None
+if "has_more_messages" not in st.session_state:
+    st.session_state.has_more_messages = False
 
 def toggle_auth():
     st.session_state.auth_mode = "login" if st.session_state.auth_mode == "signup" else "signup"
 
 def logout():
     st.session_state.user = None
+    st.session_state.active_session_id = None
     st.session_state.messages = []
+    st.session_state.message_cursor = None
+    st.session_state.has_more_messages = False
     st.rerun()
 
 def clear_chat():
+    st.session_state.active_session_id = None
     st.session_state.messages = []
+    st.session_state.message_cursor = None
+    st.session_state.has_more_messages = False
     st.rerun()
 
+# --- DATABASE HELPERS ---
+def create_chat_session(uid, first_prompt):
+    try:
+        title = first_prompt[:30] + "..." if len(first_prompt) > 30 else first_prompt
+        doc_ref = db.collection("chat_sessions").document()
+        doc_ref.set({
+            "uid": uid,
+            "title": title,
+            "updated_at": firestore.SERVER_TIMESTAMP
+        })
+        print(f"✅ DB DEBUG: Created session {doc_ref.id} for user {uid}")
+        return doc_ref.id
+    except Exception as e:
+        error_msg = f"❌ DB CREATE ERROR: {str(e)}"
+        print(error_msg)
+        return None
+
+def save_message_to_db(session_id, role, content):
+    if not session_id:
+        print("❌ DB DEBUG: Skipped saving, no session_id provided.")
+        return
+    try:
+        db.collection("chat_sessions").document(session_id).collection("messages").add({
+            "role": role,
+            "content": content,
+            "timestamp": firestore.SERVER_TIMESTAMP
+        })
+        db.collection("chat_sessions").document(session_id).update({
+            "updated_at": firestore.SERVER_TIMESTAMP
+        })
+        print(f"✅ DB DEBUG: Saved '{role}' message to session {session_id}")
+    except Exception as e:
+        error_msg = f"❌ DB SAVE ERROR: {str(e)}"
+        print(error_msg)
+
+def load_paginated_messages(session_id, limit=10):
+    try:
+        query = db.collection("chat_sessions").document(session_id).collection("messages").order_by("timestamp", direction=firestore.Query.DESCENDING).limit(limit)
+        
+        if st.session_state.message_cursor:
+            query = query.start_after(st.session_state.message_cursor)
+            
+        docs = list(query.stream())
+        
+        if docs:
+            st.session_state.message_cursor = docs[-1]
+            st.session_state.has_more_messages = len(docs) == limit
+            
+            new_messages = [{"role": doc.to_dict()["role"], "content": doc.to_dict()["content"]} for doc in docs]
+            new_messages.reverse()
+            st.session_state.messages = new_messages + st.session_state.messages
+        else:
+            st.session_state.has_more_messages = False
+    except Exception as e:
+        print(f"❌ DB LOAD ERROR: {str(e)}")
+
+def switch_session(session_id):
+    st.session_state.active_session_id = session_id
+    st.session_state.messages = []
+    st.session_state.message_cursor = None
+    st.session_state.has_more_messages = True
+    load_paginated_messages(session_id)
+    st.rerun()
+
+# --- AUTH INTERCEPTOR ---
 if "code" in st.query_params and st.session_state.user is None:
     code = st.query_params.get("code")
-
     load_css("assets/css/base.css")
     st.markdown(
         """
@@ -109,7 +189,6 @@ if "code" in st.query_params and st.session_state.user is None:
 
 def auth_page():
     load_css("assets/css/base.css", "assets/css/auth.css")
-
     st.markdown(
         """
         <style>
@@ -124,7 +203,6 @@ def auth_page():
         """,
         unsafe_allow_html=True
     )
-
     st.markdown(
         """
         <div class="nav-bar">
@@ -140,7 +218,6 @@ def auth_page():
         """,
         unsafe_allow_html=True
     )
-
     st.markdown('<div class="hero-wrapper"></div>', unsafe_allow_html=True)
     col_left, col_spacer, col_right = st.columns([1.1, 0.15, 0.85])
 
@@ -163,7 +240,6 @@ def auth_page():
         with st.form(key="auth_form", clear_on_submit=False):
             title = "Join WanderSync Premium" if st.session_state.auth_mode == "signup" else "Welcome Back"
             subtitle = "Unlock personalized, AI-driven itineraries." if st.session_state.auth_mode == "signup" else "Log in to your account."
-
             st.markdown(f'<div class="card-title">{title}</div>', unsafe_allow_html=True)
             st.markdown(f'<div class="card-subtitle">{subtitle}</div>', unsafe_allow_html=True)
 
@@ -194,7 +270,6 @@ def auth_page():
                     else:
                         try:
                             user = auth.create_user(email=email.strip(), password=password.strip(), display_name=full_name.strip())
-
                             name_parts = full_name.strip().split(" ", 1)
                             first_name = name_parts[0]
                             last_name = name_parts[1] if len(name_parts) > 1 else ""
@@ -212,7 +287,6 @@ def auth_page():
                             st.rerun()
                         except Exception as e:
                             st.error(map_firebase_error(str(e)))
-
             else:
                 email = st.text_input("Email address", placeholder="Email address", key="li_email")
                 password = st.text_input("Password", type="password", placeholder="Password", key="li_pass")
@@ -243,157 +317,31 @@ def dashboard_page():
     st.markdown(
         """
         <style>
-        [data-testid="stAppViewContainer"] { 
-            background: #ffffff !important; 
-        }
-        .block-container { 
-            padding-top: 2rem !important; 
-            padding-bottom: 120px !important; 
-            max-width: 900px !important; 
-        }
-        
-        section[data-testid="stSidebar"] {
-            background: rgba(255, 255, 255, 0.55) !important;
-            backdrop-filter: blur(25px) saturate(180%) !important;
-            border-right: 1px solid rgba(11, 21, 40, 0.08) !important;
-        }
-        
-        section[data-testid="stSidebar"] .stButton > button {
-            width: 100% !important;
-            background-color: #ffffff !important;
-            border: 1px solid rgba(11, 21, 40, 0.1) !important;
-            color: #0B1528 !important;
-            font-family: 'Montserrat', sans-serif !important;
-            font-weight: 700 !important;
-            border-radius: 12px !important;
-            padding: 10px !important;
-            transition: all 0.2s ease !important;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.02) !important;
-        }
-        
-        section[data-testid="stSidebar"] .stButton > button:hover {
-            background-color: #f4f6f9 !important;
-            border-color: #0B1528 !important;
-            transform: translateY(-1px) !important;
-        }
-
-        header[data-testid="stHeader"] { 
-            background: transparent !important; 
-            box-shadow: none !important; 
-        }
-        header[data-testid="stHeader"] svg { 
-            stroke: #0B1528 !important; 
-        }
-        [data-testid="stChatMessage"] { 
-            background-color: transparent !important; 
-            padding: 1rem 0 !important; 
-        }
-        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-            background-color: #f8f9fc !important; 
-            border-radius: 24px !important; 
-            padding: 1.2rem 1.5rem !important; 
-            margin: 0.8rem 0 !important;
-        }
-        
-        [data-testid="stBottom"] {
-            background: #ffffff !important;
-            border: 1px solid rgba(11, 21, 40, 0.1) !important;
-            border-radius: 40px !important;
-            padding: 12px 12px !important;
-            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.05) !important;
-            max-width: 850px !important;
-            margin: 0 auto 25px auto !important;
-            width: calc(100% - 2rem) !important;
-            display: flex !important;
-            align-items: center !important;
-        }
-        
-        [data-testid="stBottomBlockContainer"] {
-            background: transparent !important;
-            padding: 0 !important;
-        }
-        
-        [data-testid="stBottom"] > div > div > div {
-            gap: 0 !important;
-        }
-        [data-testid="stBottom"] .element-container {
-            margin-bottom: 0 !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stHorizontalBlock"] {
-            gap: 12px !important;
-            align-items: center !important;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="column"] {
-            padding: 0 !important;
-        }
-        
-        [data-testid="stBottom"] .stSelectbox {
-            margin-bottom: 0 !important;
-        }
-        
-        [data-testid="stBottom"] [data-baseweb="select"] > div {
-            background: #f4f6f9 !important;
-            border: none !important;
-            box-shadow: none !important;
-            border-radius: 20px !important;
-            min-height: 42px !important;
-            padding: 0 12px !important;
-            cursor: pointer !important;
-        }
-        
-        [data-testid="stBottom"] [data-baseweb="select"] * {
-            font-size: 0.85rem !important;
-            font-weight: 700 !important;
-            color: #0B1528 !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stChatInput"] {
-            background: transparent !important;
-            border: none !important;
-            box-shadow: none !important;
-            border-radius: 0 !important;
-            padding: 0 !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stChatInput"] > div {
-            background: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stChatInput"] textarea {
-            background: transparent !important;
-            min-height: 42px !important;
-            padding: 10px 12px !important;
-            font-size: 0.95rem !important;
-            color: #0B1528 !important;
-            border: none !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stChatInput"] textarea:focus {
-            box-shadow: none !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stChatInput"] button {
-            background: #0B1528 !important;
-            border-radius: 50% !important;
-            width: 38px !important;
-            height: 38px !important;
-            padding: 0 !important;
-            margin: 2px 4px 0 0 !important;
-        }
-        
-        [data-testid="stBottom"] [data-testid="stChatInput"] button svg {
-            fill: #ffffff !important;
-        }
-        
-        div[data-testid="stVerticalBlock"] > div[style*="flex-direction: column"] > div[data-testid="stVerticalBlock"] {
-            gap: 0 !important;
-        }
+        [data-testid="stAppViewContainer"] { background: #ffffff !important; }
+        .block-container { padding-top: 2rem !important; padding-bottom: 120px !important; max-width: 900px !important; }
+        section[data-testid="stSidebar"] { background: rgba(255, 255, 255, 0.55) !important; backdrop-filter: blur(25px) saturate(180%) !important; border-right: 1px solid rgba(11, 21, 40, 0.08) !important; }
+        section[data-testid="stSidebar"] .stButton > button { width: 100% !important; background-color: #ffffff !important; border: 1px solid rgba(11, 21, 40, 0.1) !important; color: #0B1528 !important; font-family: 'Montserrat', sans-serif !important; font-weight: 700 !important; border-radius: 12px !important; padding: 10px !important; transition: all 0.2s ease !important; box-shadow: 0 2px 4px rgba(0,0,0,0.02) !important; }
+        section[data-testid="stSidebar"] .stButton > button:hover { background-color: #f4f6f9 !important; border-color: #0B1528 !important; transform: translateY(-1px) !important; }
+        header[data-testid="stHeader"] { background: transparent !important; box-shadow: none !important; }
+        header[data-testid="stHeader"] svg { stroke: #0B1528 !important; }
+        [data-testid="stChatMessage"] { background-color: transparent !important; padding: 1rem 0 !important; }
+        [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) { background-color: #f8f9fc !important; border-radius: 24px !important; padding: 1.2rem 1.5rem !important; margin: 0.8rem 0 !important; }
+        [data-testid="stBottom"] { background: #ffffff !important; border: 1px solid rgba(11, 21, 40, 0.1) !important; border-radius: 40px !important; padding: 12px 12px !important; box-shadow: 0 8px 25px rgba(0, 0, 0, 0.05) !important; max-width: 850px !important; margin: 0 auto 25px auto !important; width: calc(100% - 2rem) !important; display: flex !important; align-items: center !important; }
+        [data-testid="stBottomBlockContainer"] { background: transparent !important; padding: 0 !important; }
+        [data-testid="stBottom"] > div > div > div { gap: 0 !important; }
+        [data-testid="stBottom"] .element-container { margin-bottom: 0 !important; }
+        [data-testid="stBottom"] [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: center !important; margin: 0 !important; padding: 0 !important; }
+        [data-testid="stBottom"] [data-testid="column"] { padding: 0 !important; }
+        [data-testid="stBottom"] .stSelectbox { margin-bottom: 0 !important; }
+        [data-testid="stBottom"] [data-baseweb="select"] > div { background: #f4f6f9 !important; border: none !important; box-shadow: none !important; border-radius: 20px !important; min-height: 42px !important; padding: 0 12px !important; cursor: pointer !important; }
+        [data-testid="stBottom"] [data-baseweb="select"] * { font-size: 0.85rem !important; font-weight: 700 !important; color: #0B1528 !important; }
+        [data-testid="stBottom"] [data-testid="stChatInput"] { background: transparent !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; }
+        [data-testid="stBottom"] [data-testid="stChatInput"] > div { background: transparent !important; border: none !important; padding: 0 !important; }
+        [data-testid="stBottom"] [data-testid="stChatInput"] textarea { background: transparent !important; min-height: 42px !important; padding: 10px 12px !important; font-size: 0.95rem !important; color: #0B1528 !important; border: none !important; }
+        [data-testid="stBottom"] [data-testid="stChatInput"] textarea:focus { box-shadow: none !important; }
+        [data-testid="stBottom"] [data-testid="stChatInput"] button { background: #0B1528 !important; border-radius: 50% !important; width: 38px !important; height: 38px !important; padding: 0 !important; margin: 2px 4px 0 0 !important; }
+        [data-testid="stBottom"] [data-testid="stChatInput"] button svg { fill: #ffffff !important; }
+        div[data-testid="stVerticalBlock"] > div[style*="flex-direction: column"] > div[data-testid="stVerticalBlock"] { gap: 0 !important; }
         </style>
         """, 
         unsafe_allow_html=True
@@ -409,15 +357,31 @@ def dashboard_page():
             unsafe_allow_html=True
         )
         st.button("＋ New Journey", on_click=clear_chat, use_container_width=True)
-        st.markdown('<div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin: 1.5rem 0 0.5rem 0;">Recent</div>', unsafe_allow_html=True)
-        st.markdown(
-            """
-            <div style="padding: 8px 12px; border-radius: 12px; background: #0B1528; font-size: 0.85rem; font-weight: 600; color: #ffffff; margin-bottom: 4px; cursor: pointer;">
-                Current Planning Session
-            </div>
-            """, 
-            unsafe_allow_html=True
-        )
+        st.markdown('<div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin: 1.5rem 0 0.5rem 0;">History</div>', unsafe_allow_html=True)
+        
+        try:
+            # Fetch by uid ONLY (bypasses the Firebase composite index error)
+            raw_sessions = db.collection("chat_sessions").where(filter=FieldFilter("uid", "==", st.session_state.user)).stream()
+            
+            sessions_list = []
+            for session in raw_sessions:
+                data = session.to_dict()
+                data['id'] = session.id
+                data['updated_at'] = data.get('updated_at', datetime.now(timezone.utc)) 
+                sessions_list.append(data)
+                
+            sessions_list.sort(key=lambda x: x['updated_at'], reverse=True)
+            
+            if len(sessions_list) == 0:
+                st.markdown('<div style="color: #64748b; font-size: 0.85rem; padding: 0 12px;">No trips yet. Send a message to start!</div>', unsafe_allow_html=True)
+            else:
+                for s_data in sessions_list:
+                    s_id = s_data['id']
+                    if st.button(s_data.get("title", "Untitled Trip"), key=f"btn_{s_id}", use_container_width=True):
+                        switch_session(s_id)
+        except Exception as e:
+            st.error(f"Sidebar Error: {str(e)}")
+            
         st.markdown('<div style="margin-top: auto; padding-top: 2rem;"></div>', unsafe_allow_html=True)
         st.button("Log Out", on_click=logout, use_container_width=True)
 
@@ -432,6 +396,13 @@ def dashboard_page():
             unsafe_allow_html=True
         )
     else:
+        if st.session_state.has_more_messages:
+            col1, col2, col3 = st.columns([1, 2, 1])
+            with col2:
+                if st.button("Load previous messages ⬆️", use_container_width=True):
+                    load_paginated_messages(st.session_state.active_session_id)
+                    st.rerun()
+                    
         for msg in st.session_state.messages:
             if msg["role"] != "system":
                 with st.chat_message(msg["role"]):
@@ -454,7 +425,12 @@ def dashboard_page():
             user_input = st.chat_input("Ask WanderSync...")
             
     if user_input:
+        if not st.session_state.active_session_id:
+            st.session_state.active_session_id = create_chat_session(st.session_state.user, user_input)
+            
         st.session_state.messages.append({"role": "user", "content": user_input})
+        save_message_to_db(st.session_state.active_session_id, "user", user_input)
+        
         with st.chat_message("user"):
             st.markdown(user_input)
         
@@ -521,7 +497,7 @@ def dashboard_page():
                     }
                 ]
                 
-                api_messages = [system_msg] + [{"role": msg["role"], "content": msg["content"]} for msg in st.session_state.messages]
+                api_messages = [system_msg] + [{"role": msg["role"], "content": msg["content"]} for msg in st.session_state.messages[-4:]]
                 
                 stream = groq_client.chat.completions.create(
                     model=MODEL_MAP[selected_model],
@@ -530,7 +506,7 @@ def dashboard_page():
                     tool_choice="auto",
                     stream=True,
                     temperature=0.2,
-                    max_tokens=4096
+                    max_tokens=2000
                 )
                 
                 response_placeholder = st.empty()
@@ -580,7 +556,6 @@ def dashboard_page():
                     packing_html = "".join([f"<li style='margin-bottom: 6px;'>{item}</li>" for item in packing_list])
                     itinerary_html = "".join([f"<div style='margin-bottom: 15px;'><strong style='color: #0B1528; font-size: 0.95rem;'>{day.get('day', '')}</strong><br><span style='color: #64748b; font-size: 0.9rem; line-height: 1.4; display: inline-block; margin-top: 4px;'>{day.get('plan', '')}</span></div>" for day in itinerary])
                     
-                    # Fetching the real photograph from Wikimedia / Unsplash
                     image_url = fetch_location_image(destination)
                     
                     card_html = f"""
@@ -619,9 +594,11 @@ def dashboard_page():
 """
                     response_placeholder.markdown(card_html, unsafe_allow_html=True)
                     st.session_state.messages.append({"role": "assistant", "content": card_html})
+                    save_message_to_db(st.session_state.active_session_id, "assistant", card_html)
                 else:
                     response_placeholder.markdown(full_response)
                     st.session_state.messages.append({"role": "assistant", "content": full_response})
+                    save_message_to_db(st.session_state.active_session_id, "assistant", full_response)
                 
             except Exception as e:
                 error_msg = f"API Connection Error: {str(e)}"
